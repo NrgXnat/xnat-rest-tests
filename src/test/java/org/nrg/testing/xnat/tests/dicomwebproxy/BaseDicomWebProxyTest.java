@@ -166,22 +166,26 @@ public abstract class BaseDicomWebProxyTest extends BaseXnatRestTest {
 
     /**
      * Upload DICOM data via STOW-RS using multipart/related.
-     * Extracts DICOM files from the transformation zip and posts them.
+     * Extracts DICOM files from the transformation zip(s) and posts them, all as parts of one request.
      */
-    protected Response stowAs(User user, String url, LocallyCacheableDicomTransformation data) {
+    protected Response stowAs(User user, String url, LocallyCacheableDicomTransformation... data) {
         return buildStowRequest(restDriver.queryBaseFor(user), url, data);
     }
 
-    protected Response stowAsAdmin(String url, LocallyCacheableDicomTransformation data) {
+    protected Response stowAsAdmin(String url, LocallyCacheableDicomTransformation... data) {
         return buildStowRequest(mainAdminQueryBase(), url, data);
     }
 
-    private Response buildStowRequest(RequestSpecification spec, String url, LocallyCacheableDicomTransformation data) {
-        File zipFile = data.locateOverallZip().toFile();
+    private Response buildStowRequest(RequestSpecification spec, String url, LocallyCacheableDicomTransformation... data) {
         String boundary = UUID.randomUUID().toString();
 
         try {
-            byte[] multipartBody = buildMultipartRelatedBody(zipFile, boundary);
+            java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+            for (LocallyCacheableDicomTransformation item : data) {
+                writeMultipartParts(body, item.locateOverallZip().toFile(), boundary);
+            }
+            body.write(("--" + boundary + "--\r\n").getBytes());
+            byte[] multipartBody = body.toByteArray();
             return spec
                     .contentType("multipart/related; type=\"application/dicom\"; boundary=" + boundary)
                     .body(multipartBody)
@@ -192,10 +196,9 @@ public abstract class BaseDicomWebProxyTest extends BaseXnatRestTest {
     }
 
     /**
-     * Build a multipart/related body from DICOM files in a zip.
+     * Write one multipart/related part per DICOM file in a zip.
      */
-    private byte[] buildMultipartRelatedBody(File zipFile, String boundary) throws IOException {
-        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+    private void writeMultipartParts(java.io.ByteArrayOutputStream baos, File zipFile, String boundary) throws IOException {
         try (ZipFile zip = new ZipFile(zipFile)) {
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
@@ -216,8 +219,6 @@ public abstract class BaseDicomWebProxyTest extends BaseXnatRestTest {
                 baos.write("\r\n".getBytes());
             }
         }
-        baos.write(("--" + boundary + "--\r\n").getBytes());
-        return baos.toByteArray();
     }
 
     private byte[] readAllBytes(java.io.InputStream is) throws IOException {
