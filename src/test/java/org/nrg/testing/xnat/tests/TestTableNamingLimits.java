@@ -1,5 +1,6 @@
 package org.nrg.testing.xnat.tests;
 
+import io.restassured.path.json.JsonPath;
 import org.hamcrest.Matchers;
 import org.nrg.testing.annotations.AddedIn;
 import org.nrg.testing.annotations.ExpectedFailure;
@@ -118,6 +119,30 @@ public class TestTableNamingLimits extends BaseXnatRestTest {
         final List<Map<String, Object>> rows = search(searchXml("xnat:subjectData", columns, ""));
         assertThat(rows, Matchers.hasSize(1));
         assertThat(rows.get(0).values(), Matchers.hasItem(CUSTOM_VARIABLES.get(LONG_ALPHA)));
+    }
+
+    // NrgXnat/xnat#160: a client reads a column's values from Result under that column's key in Columns, which used to
+    // be the full row ID while the values sat under the shortened SQL alias.
+    @Test(groups = SEARCH)
+    @AddedIn(Xnat_1_11_0.class)
+    public void testColumnKeysMatchResultKeysForLongCustomVariables() {
+        assertColumnKeysFindOwnValues(searchXml("xnat:mrSessionData", sessionColumns(LONG_ALPHA, LONG_BETA, "dose-alpha"), ""), LONG_ALPHA, LONG_BETA, "dose-alpha");
+        assertColumnKeysFindOwnValues(searchXml("xnat:subjectData", column("xnat:subjectData", "SUBJECT_LABEL", null, 0) +
+                                                                    column("xnat:mrSessionData", FIELD_MAP, LONG_ALPHA, 1), ""), LONG_ALPHA);
+    }
+
+    private void assertColumnKeysFindOwnValues(final String searchXml, final String... variables) {
+        final JsonPath resultSet = longUserInterface.jsonQuery().body(searchXml).post(formatRestUrl("search")).
+                then().assertThat().statusCode(200).and().extract().jsonPath().setRootPath("ResultSet");
+        final List<Map<String, Object>> rows = resultSet.getList("Result");
+        assertThat(rows, Matchers.hasSize(1));
+        final Map<String, String> keysById = resultSet.<Map<String, String>>getList("Columns").stream().filter(column -> column.get("id") != null).
+                collect(Collectors.toMap(column -> column.get("id"), column -> column.get("key"), (first, second) -> first));
+        for (final String variable : variables) {
+            final String key = keysById.get(FIELD_MAP + "=" + variable);
+            assertThat("Columns has no entry for " + variable, key, Matchers.notNullValue());
+            assertThat("Result value under key " + key, rows.get(0).get(key), Matchers.equalTo(CUSTOM_VARIABLES.get(variable)));
+        }
     }
 
     private List<Map<String, Object>> searchSession(final String... variables) {
