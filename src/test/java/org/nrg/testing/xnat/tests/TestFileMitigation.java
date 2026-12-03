@@ -57,6 +57,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -401,8 +402,6 @@ public class TestFileMitigation extends BaseFileNamerTest {
 
     @Test
     public void testSimpleFileMitigationDateFilter() {
-        final LocalDate today = LocalDate.now();
-        final LocalDate tomorrow = today.plusDays(1);
         final LocallyCacheableDicomTransformation dicomTransformation = LocalTestDicom.SAMPLE1_SMALL_SUBSET.build();
         final Project project = registerTempProject();
         final Subject subject = new Subject(project);
@@ -411,11 +410,11 @@ public class TestFileMitigation extends BaseFileNamerTest {
 
         new FullWorkflowMitigationTest()
                 .project(project)
-                .postProjectAction(() -> assertEquals(0, mainInterface().launchSurveyRequests(project, tomorrow).size()))
+                .postProjectAction(() -> assertEquals(0, mainInterface().launchSurveyRequests(project, serverInsertDate(project).plusDays(1)).size()))
                 .expectedSurveyMap(
                         new SurveyMapping()
                                 .add(mrSession, SAMPLE1_SERIES_4_SUBSET_SI_SURVEY, SAMPLE1_SERIES_5_SUBSET_SI_SURVEY, SAMPLE1_SERIES_6_SUBSET_SI_SURVEY)
-                ).initialSurveyDateFilter(today)
+                ).initialSurveyDateFilter(() -> serverInsertDate(project))
                 .expectedSurveysWithMitigation(
                         new SurveyMapping()
                                 .add(mrSession, SAMPLE1_SERIES_4_SUBSET_SURVEY_AND_MITIGATION, SAMPLE1_SERIES_5_SUBSET_SURVEY_AND_MITIGATION, SAMPLE1_SERIES_6_SUBSET_SURVEY_AND_MITIGATION)
@@ -590,11 +589,26 @@ public class TestFileMitigation extends BaseFileNamerTest {
         }
     }
 
+    /**
+     * The date the server recorded for the project's session. The survey date filter is compared against the server's
+     * clock, so the expected date has to come from the server rather than the machine running the tests, which can be on
+     * a different calendar day near midnight.
+     */
+    private LocalDate serverInsertDate(Project project) {
+        final String insertDate = mainInterface().jsonQuery()
+                .queryParam("columns", "insert_date")
+                .get(formatRestUrl("projects/" + project.getId() + "/experiments"))
+                .then().assertThat().statusCode(200).and().extract().jsonPath()
+                .getString("ResultSet.Result[0].insert_date");
+        return LocalDate.parse(insertDate.substring(0, 10));
+    }
+
     private class FullWorkflowMitigationTest {
         private Project project;
         private Runnable postProjectAction;
         private SurveyMapping expectedSurveyMap;
-        private LocalDate initialSurveyDateFilter;
+        private Supplier<LocalDate> initialSurveyDateFilter;
+        private LocalDate resolvedSurveyDateFilter;
         private SurveyMapping expectedSurveysWithMitigation;
         private SessionFileMapping expectedFilesAfterMitigation;
 
@@ -613,7 +627,7 @@ public class TestFileMitigation extends BaseFileNamerTest {
             return this;
         }
 
-        FullWorkflowMitigationTest initialSurveyDateFilter(LocalDate initialSurveyDateFilter) {
+        FullWorkflowMitigationTest initialSurveyDateFilter(Supplier<LocalDate> initialSurveyDateFilter) {
             this.initialSurveyDateFilter = initialSurveyDateFilter;
             return this;
         }
@@ -630,6 +644,7 @@ public class TestFileMitigation extends BaseFileNamerTest {
 
         void run() {
             mainInterface().createProject(project);
+            resolvedSurveyDateFilter = (initialSurveyDateFilter == null) ? null : initialSurveyDateFilter.get();
             if (postProjectAction != null) {
                 postProjectAction.run();
             }
@@ -649,7 +664,7 @@ public class TestFileMitigation extends BaseFileNamerTest {
 
         List<ResourceSurveyRequest> launchSurveyAndValidateResults(SurveyMapping currentMapping) {
             final int expectedNumResources = currentMapping.expectedNumResources();
-            final List<Integer> surveyIds = mainInterface().launchSurveyRequests(project, initialSurveyDateFilter);
+            final List<Integer> surveyIds = mainInterface().launchSurveyRequests(project, resolvedSurveyDateFilter);
             final List<ResourceSurveyRequest> surveyRequests = waitForNoActiveResourceActionInProject(project, expectedNumResources);
             final Set<Integer> queriedRequestIds = surveyRequests
                     .stream()
