@@ -30,7 +30,7 @@ import static org.testng.Assert.*;
  * Mirrors coverage from the old TestDicomWebQido tests but against the new project-scoped
  * and site-wide DICOMweb plugin endpoints.
  */
-@TestRequires(specificPluginRequirements = @PluginRequirement(pluginId = "dicomwebplugin:1.3.0"))
+@TestRequires(specificPluginRequirements = @PluginRequirement(pluginId = "dicomwebplugin", minimumSupportedVersion = "1.3.0"))
 @Test(groups = {PERMISSIONS})
 public class TestDicomWebQidoCompliance extends BaseDicomWebProxyTest {
 
