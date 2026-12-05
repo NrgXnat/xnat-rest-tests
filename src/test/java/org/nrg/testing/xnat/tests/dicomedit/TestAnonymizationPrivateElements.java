@@ -16,7 +16,7 @@ import org.nrg.testing.dicom.ScriptValidation;
 import org.nrg.testing.dicom.transform.LocallyCacheableDicomTransformation;
 import org.nrg.testing.enums.TestData;
 import org.nrg.xnat.versions.Xnat_1_10_1;
-import org.nrg.xnat.versions.Xnat_1_10_3;
+import org.nrg.xnat.versions.Xnat_1_11_0;
 import org.nrg.xnat.versions.Xnat_1_7_7;
 import org.nrg.xnat.versions.Xnat_1_8_10;
 import org.nrg.xnat.versions.Xnat_1_8_7;
@@ -326,7 +326,7 @@ public class TestAnonymizationPrivateElements extends BaseAnonymizationTest {
      * Retained binary values keep their bytes, at the root and in a private sequence item. The value holds every
      * byte value, so it is not valid UTF-8.
      */
-    @AddedIn(Xnat_1_10_3.class)
+    @AddedIn(Xnat_1_11_0.class)
     public void testRetainPrivateTagsKeepsBinaryValues() {
         new BasicAnonymizationTest(RETAIN_PRIVATE_TAGS, "binaryValues.das")
                 .withData(BINARY_PRIVATE_DATA)
@@ -339,7 +339,7 @@ public class TestAnonymizationPrivateElements extends BaseAnonymizationTest {
      * each is the element in block 0x10 whose element number repeats the block number. (2001,1010) is in the block
      * of (2001,105F), the sequence that holds the retained (2005) elements.
      */
-    @AddedIn(Xnat_1_10_3.class)
+    @AddedIn(Xnat_1_11_0.class)
     public void testRetainPrivateTagsKeepsOnlyNamedElements() {
         new BasicAnonymizationTest(RETAIN_PRIVATE_TAGS, "partialBlock.das")
                 .withData(PARTIAL_PRIVATE_BLOCK_DATA)
@@ -361,7 +361,7 @@ public class TestAnonymizationPrivateElements extends BaseAnonymizationTest {
      * An empty private OB does not stop the script. The item is like a Siemens MEDCOM Application Header Sequence
      * item with an empty Application Header Info.
      */
-    @AddedIn(Xnat_1_10_3.class)
+    @AddedIn(Xnat_1_11_0.class)
     public void testRetainPrivateTagsWithEmptyBinaryValue() {
         new BasicAnonymizationTest(RETAIN_PRIVATE_TAGS, "emptyBinaryValue.das")
                 .withData(EMPTY_PRIVATE_BINARY_DATA)
