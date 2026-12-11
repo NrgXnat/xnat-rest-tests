@@ -66,6 +66,9 @@ public class BaseAnonymizationTest extends BaseXnatRestTest {
     protected void resetAnon() {
         mainAdminInterface().enableSiteAnonScript();
         mainAdminInterface().setSiteAnonScript(restDriver.getDefaultXnatAnonScript());
+        mainAdminInterface().disableProjectDicomRoutingConfig();
+        mainAdminInterface().disableSubjectDicomRoutingConfig();
+        mainAdminInterface().disableSessionDicomRoutingConfig();
     }
 
     protected class BasicAnonymizationTest extends GenericAnonymizationTest<BasicAnonymizationTest> {
