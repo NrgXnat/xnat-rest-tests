@@ -34,7 +34,9 @@ public class TestTableNamingLimits extends BaseXnatRestTest {
 
     // XNAT-6374: custom variable names chosen so their search columns collide unless XNAT keeps them apart. The first two
     // share their first 63 characters once prefixed with XNAT_MRSESSIONDATA_FIELD_MAP_; the others clean or lower-case to
-    // the same column name. Each value names its variable, so a column showing another variable's data is visible.
+    // the same column name. Each value names its variable, so a column that is missing, or that repeats another variable's
+    // value, fails the test. Two columns that swap values still pass, because the test compares values, not the keys
+    // they're under.
     private static final String              FIELD_MAP        = "XNAT_MRSESSIONDATA_FIELD_MAP";
     private static final String              LONG_ALPHA       = "radiotherapy_planning_dose_constraint_alpha";
     private static final String              LONG_BETA        = "radiotherapy_planning_dose_constraint_beta";

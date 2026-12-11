@@ -68,9 +68,6 @@ public class TestDicomWebStowRs extends BaseDicomWebProxyTest {
                 projectA.getId(), SITE_STOW_STUDY_UID, SITE_STOW_SERIES_UID, SITE_STOW_SOP_UID,
                 "dicomweb_proxy_site_stow_" + projectA.getId());
 
-        // Enable direct archive append so STOW-RS can add to existing sessions
-        mainAdminInterface().postSiteConfigProperty("enableDirectArchiveAppend", "true");
-
         // Enable site-wide for site-wide STOW tests
         enableSiteWide();
         setFilterMode("blacklist");
@@ -79,10 +76,26 @@ public class TestDicomWebStowRs extends BaseDicomWebProxyTest {
 
     @AfterClass(alwaysRun = true)
     private void cleanup() {
-        mainAdminInterface().postSiteConfigProperty("enableDirectArchiveAppend", "false");
         resetSiteWideDefaults();
         restDriver.deleteProjectSilently(mainAdminUser, projectA);
         restDriver.deleteProjectSilently(mainAdminUser, projectB);
+    }
+
+    /**
+     * Runs a test with the site setting enableDirectArchiveAppend on, so STOW-RS can add to an existing session, and
+     * turns it back off (XNAT's default) afterwards. The setting is site-wide: while it's on, a DICOM receiver's
+     * direct-archive upload of an already archived session is appended instead of going to the prearchive as a
+     * conflict. The tests that need it depend on testProjectStowBasicUpload, and TestNG runs such tests after the
+     * other classes in the suite, so switching it in @BeforeClass/@AfterClass left it on for those classes
+     * (TestDirectArchive's conflict and error tests failed).
+     */
+    private void withDirectArchiveAppend(final Runnable test) {
+        mainAdminInterface().postSiteConfigProperty("enableDirectArchiveAppend", "true");
+        try {
+            test.run();
+        } finally {
+            mainAdminInterface().postSiteConfigProperty("enableDirectArchiveAppend", "false");
+        }
     }
 
     // ==================== Project-Scoped STOW-RS ====================
@@ -110,16 +123,18 @@ public class TestDicomWebStowRs extends BaseDicomWebProxyTest {
      */
     @Test(dependsOnMethods = "testProjectStowBasicUpload")
     public void testProjectStowAddInstanceToExistingSeries() {
-        Response stowResponse = stowAs(memberUser, projectStowUrl(projectA), DATA_A_NEW_INSTANCE);
-        assertEquals(stowResponse.getStatusCode(), 200, "STOW-RS merge should return 200");
+        withDirectArchiveAppend(() -> {
+            Response stowResponse = stowAs(memberUser, projectStowUrl(projectA), DATA_A_NEW_INSTANCE);
+            assertEquals(stowResponse.getStatusCode(), 200, "STOW-RS merge should return 200");
 
-        // Verify both instances are queryable in the same series
-        Response instancesResponse = getAs(memberUser,
-                projectInstancesUrl(projectA, STUDY_UID_A, SERIES_UID_A));
-        assertEquals(instancesResponse.getStatusCode(), 200);
-        String instancesBody = instancesResponse.getBody().asString();
-        assertTrue(instancesBody.contains(SOP_UID_A), "Original instance should still exist");
-        assertTrue(instancesBody.contains(SOP_UID_A2), "New instance should be added to same series");
+            // Verify both instances are queryable in the same series
+            Response instancesResponse = getAs(memberUser,
+                    projectInstancesUrl(projectA, STUDY_UID_A, SERIES_UID_A));
+            assertEquals(instancesResponse.getStatusCode(), 200);
+            String instancesBody = instancesResponse.getBody().asString();
+            assertTrue(instancesBody.contains(SOP_UID_A), "Original instance should still exist");
+            assertTrue(instancesBody.contains(SOP_UID_A2), "New instance should be added to same series");
+        });
     }
 
     /**
@@ -128,16 +143,18 @@ public class TestDicomWebStowRs extends BaseDicomWebProxyTest {
      */
     @Test(dependsOnMethods = "testProjectStowBasicUpload")
     public void testProjectStowNewSeriesInExistingStudy() {
-        Response stowResponse = stowAs(memberUser, projectStowUrl(projectA), DATA_A_NEW_SERIES);
-        assertEquals(stowResponse.getStatusCode(), 200, "STOW-RS new series should return 200");
+        withDirectArchiveAppend(() -> {
+            Response stowResponse = stowAs(memberUser, projectStowUrl(projectA), DATA_A_NEW_SERIES);
+            assertEquals(stowResponse.getStatusCode(), 200, "STOW-RS new series should return 200");
 
-        // Verify the new series exists alongside the original
-        Response seriesResponse = getAs(memberUser,
-                projectSeriesUrl(projectA, STUDY_UID_A));
-        assertEquals(seriesResponse.getStatusCode(), 200);
-        String seriesBody = seriesResponse.getBody().asString();
-        assertTrue(seriesBody.contains(SERIES_UID_A), "Original series should still exist");
-        assertTrue(seriesBody.contains(SERIES_UID_A2), "New series should be created in same study");
+            // Verify the new series exists alongside the original
+            Response seriesResponse = getAs(memberUser,
+                    projectSeriesUrl(projectA, STUDY_UID_A));
+            assertEquals(seriesResponse.getStatusCode(), 200);
+            String seriesBody = seriesResponse.getBody().asString();
+            assertTrue(seriesBody.contains(SERIES_UID_A), "Original series should still exist");
+            assertTrue(seriesBody.contains(SERIES_UID_A2), "New series should be created in same study");
+        });
     }
 
     /**
@@ -146,16 +163,18 @@ public class TestDicomWebStowRs extends BaseDicomWebProxyTest {
      */
     @Test(dependsOnMethods = "testProjectStowBasicUpload")
     public void testProjectStowOverwriteExistingInstance() {
-        // Upload same data again (same SOP UID)
-        Response stowResponse = stowAs(memberUser, projectStowUrl(projectA), DATA_A);
-        assertEquals(stowResponse.getStatusCode(), 200, "STOW-RS overwrite should return 200");
-        String body = stowResponse.getBody().asString();
-        assertTrue(body.contains(SOP_UID_A), "Response should reference the overwritten SOP UID");
+        withDirectArchiveAppend(() -> {
+            // Upload same data again (same SOP UID)
+            Response stowResponse = stowAs(memberUser, projectStowUrl(projectA), DATA_A);
+            assertEquals(stowResponse.getStatusCode(), 200, "STOW-RS overwrite should return 200");
+            String body = stowResponse.getBody().asString();
+            assertTrue(body.contains(SOP_UID_A), "Response should reference the overwritten SOP UID");
 
-        // Verify the instance is still retrievable
-        Response retrieveResponse = getAs(memberUser,
-                projectInstanceUrl(projectA, STUDY_UID_A, SERIES_UID_A, SOP_UID_A));
-        assertEquals(retrieveResponse.getStatusCode(), 200, "Overwritten instance should be retrievable");
+            // Verify the instance is still retrievable
+            Response retrieveResponse = getAs(memberUser,
+                    projectInstanceUrl(projectA, STUDY_UID_A, SERIES_UID_A, SOP_UID_A));
+            assertEquals(retrieveResponse.getStatusCode(), 200, "Overwritten instance should be retrievable");
+        });
     }
 
     /**
