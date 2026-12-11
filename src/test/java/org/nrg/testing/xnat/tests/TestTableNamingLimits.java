@@ -1,6 +1,7 @@
 package org.nrg.testing.xnat.tests;
 
 import io.restassured.path.json.JsonPath;
+import io.restassured.path.xml.XmlPath;
 import org.hamcrest.Matchers;
 import org.nrg.testing.annotations.AddedIn;
 import org.nrg.testing.annotations.ExpectedFailure;
@@ -131,6 +132,18 @@ public class TestTableNamingLimits extends BaseXnatRestTest {
         assertColumnKeysFindOwnValues(searchXml("xnat:mrSessionData", sessionColumns(LONG_ALPHA, LONG_BETA, "dose-alpha"), ""), LONG_ALPHA, LONG_BETA, "dose-alpha");
         assertColumnKeysFindOwnValues(searchXml("xnat:subjectData", column("xnat:subjectData", "SUBJECT_LABEL", null, 0) +
                                                                     column("xnat:mrSessionData", FIELD_MAP, LONG_ALPHA, 1), ""), LONG_ALPHA);
+    }
+
+    // format=xml looks each column's properties up by its SQL name; a long custom variable's column used to have no id.
+    @Test(groups = SEARCH)
+    @AddedIn(Xnat_1_11_0.class)
+    public void testXmlColumnsIdentifyLongCustomVariables() {
+        final XmlPath results = longUserInterface.queryBase().queryParam("format", "xml").body(searchXml("xnat:mrSessionData", sessionColumns(LONG_ALPHA), "")).
+                post(formatRestUrl("search")).then().assertThat().statusCode(200).and().extract().xmlPath();
+        // Not getList("...column.@id"): that skips the columns without an id, so its positions don't match the cells.
+        final int index = results.getInt("ResultSet.results.columns.column.findIndexOf { it.@id == '" + FIELD_MAP + "=" + LONG_ALPHA + "' }");
+        assertThat("No XML column has the id of " + LONG_ALPHA, index, Matchers.greaterThanOrEqualTo(0));
+        assertThat(results.getList("ResultSet.results.rows.row[0].cell").get(index), Matchers.equalTo(CUSTOM_VARIABLES.get(LONG_ALPHA)));
     }
 
     private void assertColumnKeysFindOwnValues(final String searchXml, final String... variables) {
