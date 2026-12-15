@@ -52,7 +52,21 @@ public class TestNotificationRecipients extends BaseXnatRestTest {
 
     @AfterClass(groups = PREFERENCES, alwaysRun = true)
     private void restoreSettings() {
-        mainAdminInterface().postToNotificationsConfiguration(originalSettings);
+        // The server applies one key at a time, in hash order, so restore the lists while non-user addresses are
+        // allowed, and put the saved setting back last.
+        final Object allowNonUsers = originalSettings.get(ALLOW_NON_USERS);
+        final Map<String, Object> lists = new HashMap<>(originalSettings);
+        lists.remove(ALLOW_NON_USERS);
+        try {
+            if (allowNonUsers != null) {
+                mainAdminInterface().postToNotificationsConfiguration(Collections.singletonMap(ALLOW_NON_USERS, true));
+            }
+            mainAdminInterface().postToNotificationsConfiguration(lists);
+        } finally {
+            if (allowNonUsers != null) {
+                mainAdminInterface().postToNotificationsConfiguration(Collections.singletonMap(ALLOW_NON_USERS, allowNonUsers));
+            }
+        }
     }
 
     @DataProvider(name = "lists")
