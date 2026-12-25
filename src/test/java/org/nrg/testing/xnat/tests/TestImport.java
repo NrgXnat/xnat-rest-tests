@@ -493,7 +493,10 @@ public class TestImport extends BaseXnatRestTest {
 
         mainQueryBase().queryParam("action", "build").post(formatXnatUrl(unassignedUrl)).then().assertThat().statusCode(200);
 
-        mainQueryBase().queryParam("action", "move").queryParam("newProject", project.getId()).post(formatXnatUrl(unassignedUrl)).then().assertThat().statusCode(301);
+        // A move answered 301, with no Location header; newer servers answer 200 with the session's
+        // new URI as the body, as the build and reset actions do. Either means the move succeeded.
+        mainQueryBase().queryParam("action", "move").queryParam("newProject", project.getId()).post(formatXnatUrl(unassignedUrl))
+                .then().assertThat().statusCode(Matchers.anyOf(Matchers.is(200), Matchers.is(301)));
 
         final String newSessionUrl = unassignedUrl.replace("Unassigned", project.getId());
 
